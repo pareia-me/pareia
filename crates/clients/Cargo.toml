@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 jiff.workspace = true
 pareia-core.workspace = true
+pareia-reference.workspace = true
 thiserror.workspace = true
 
 [lints]

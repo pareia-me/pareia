@@ -84,3 +84,51 @@ pub(crate) fn date(field: &str, value: Option<Date>) -> Result<(), Invalid> {
     }
     Ok(())
 }
+
+/// Natureza jurídica da tabela oficial.
+pub(crate) fn legal_nature(field: &str, value: &str) -> Result<(), Invalid> {
+    digits(field, Some(&value.to_owned()), 4)?;
+    if pareia_reference::legal_nature(value).is_none() {
+        return Err(invalid(format!(
+            "{field} {value:?} não está na tabela de naturezas jurídicas"
+        )));
+    }
+    Ok(())
+}
+
+/// Município da tabela do IBGE, na UF informada, quando informado.
+pub(crate) fn municipality(
+    field: &str,
+    value: Option<&String>,
+    uf: &str,
+) -> Result<(), Invalid> {
+    digits(field, value, 7)?;
+    if let Some(code) = value {
+        let Some(m) = pareia_reference::municipality(code) else {
+            return Err(invalid(format!(
+                "{field} {code:?} não está na tabela do IBGE"
+            )));
+        };
+        if m.state().abbreviation() != uf {
+            return Err(invalid(format!(
+                "{field} {code:?} ({}) é de {}, não de {uf}",
+                m.name(),
+                m.state().abbreviation()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Subclasse da CNAE 2.3, quando informada.
+pub(crate) fn cnae(field: &str, value: Option<&String>) -> Result<(), Invalid> {
+    digits(field, value, 7)?;
+    if let Some(code) = value
+        && pareia_reference::cnae(code).is_none()
+    {
+        return Err(invalid(format!(
+            "{field} {code:?} não é uma subclasse da CNAE 2.3"
+        )));
+    }
+    Ok(())
+}

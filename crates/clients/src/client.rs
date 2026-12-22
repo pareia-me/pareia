@@ -6,7 +6,9 @@ use std::str::FromStr;
 use jiff::civil::Date;
 use pareia_core::TaxId;
 
-use crate::check::{date, digits, email, invalid, optional, required, state};
+use crate::check::{
+    self, date, digits, email, invalid, optional, required, state,
+};
 use crate::{Invalid, Module};
 
 /// Menor data aceita em qualquer campo de data do cadastro.
@@ -141,7 +143,7 @@ impl ClientData {
         if self.code <= 0 {
             return Err(invalid("code é maior que zero"));
         }
-        digits("legal_nature", Some(&self.legal_nature), 4)?;
+        check::legal_nature("legal_nature", &self.legal_nature)?;
         required("nickname", &self.nickname)?;
         required("name", &self.name)?;
         required("legal_name", &self.legal_name)?;
@@ -162,7 +164,11 @@ impl ClientData {
         ] {
             optional(field, value.as_ref())?;
         }
-        digits("municipality_code", self.municipality_code.as_ref(), 7)?;
+        check::municipality(
+            "municipality_code",
+            self.municipality_code.as_ref(),
+            &self.state,
+        )?;
         digits("postal_code", self.postal_code.as_ref(), 8)?;
         email("email", self.email.as_ref())?;
         date("activity_start", Some(self.activity_start))?;
@@ -182,12 +188,12 @@ impl ClientData {
     /// CNAE principal com 7 dígitos; secundários com 7 dígitos, sem
     /// repetição, sem o principal e só quando há principal.
     fn validate_cnaes(&self) -> Result<(), Invalid> {
-        digits("main_cnae", self.main_cnae.as_ref(), 7)?;
+        check::cnae("main_cnae", self.main_cnae.as_ref())?;
         if self.main_cnae.is_none() && !self.secondary_cnaes.is_empty() {
             return Err(invalid("secondary_cnaes exige main_cnae informado"));
         }
         for (i, code) in self.secondary_cnaes.iter().enumerate() {
-            digits("secondary_cnaes", Some(code), 7)?;
+            check::cnae("secondary_cnaes", Some(code))?;
             if self.main_cnae.as_ref() == Some(code) {
                 return Err(invalid(format!(
                     "secondary_cnaes repete o CNAE principal {code}"
@@ -383,6 +389,32 @@ mod tests {
             ]
         );
         assert_eq!(changes(&old, &old), []);
+    }
+
+    #[test]
+    fn codes_come_from_the_official_tables() {
+        let mut d = data();
+        d.municipality_code = Some("3524303".into());
+        assert_eq!(d.validate(), Ok(()));
+        let cases: [(&str, Edit); 4] = [
+            // Rio de Janeiro com UF SP.
+            ("é de RJ", |d| d.municipality_code = Some("3304557".into())),
+            ("tabela do IBGE", |d| {
+                d.municipality_code = Some("3599999".into());
+            }),
+            ("naturezas", |d| d.legal_nature = "9999".into()),
+            // Subclasse da CNAE 2.0 que não existe mais.
+            ("CNAE 2.3", |d| d.main_cnae = Some("4713001".into())),
+        ];
+        for (reason, edit) in cases {
+            let mut d = data();
+            edit(&mut d);
+            let result = d.validate();
+            assert!(
+                matches!(&result, Err(Invalid(m)) if m.contains(reason)),
+                "{reason}: {result:?}"
+            );
+        }
     }
 
     #[test]
