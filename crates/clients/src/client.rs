@@ -127,6 +127,10 @@ pub struct ClientData {
     pub secondary_cnaes: Vec<String>,
     /// Módulos usados: as áreas em que o Escritório atende o Cliente.
     pub modules: Vec<Module>,
+    /// Cliente só modelo: existe apenas para ser copiado por um Perfil de
+    /// Cliente e fica fora das listagens normais. Não é o mesmo que
+    /// inativo.
+    pub model_only: bool,
 }
 
 impl ClientData {
@@ -248,6 +252,7 @@ impl ClientData {
             ("main_cnae", self.main_cnae.clone()),
             ("secondary_cnaes", list(&self.secondary_cnaes)),
             ("modules", list(&modules)),
+            ("model_only", Some(self.model_only.to_string())),
         ]
     }
 }
@@ -330,6 +335,7 @@ mod tests {
             main_cnae: None,
             secondary_cnaes: Vec::new(),
             modules: Vec::new(),
+            model_only: false,
         }
     }
 
@@ -490,6 +496,23 @@ mod tests {
                     new_value: Some("5611203,4712100".into()),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn model_only_changes_are_tracked() {
+        let old = data();
+        let new = ClientData {
+            model_only: true,
+            ..data()
+        };
+        assert_eq!(
+            changes(&old, &new),
+            [FieldChange {
+                field: "model_only",
+                old_value: Some("false".into()),
+                new_value: Some("true".into()),
+            }]
         );
     }
 
