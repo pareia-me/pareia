@@ -4,9 +4,10 @@
 //!
 //! Aplicar um perfil nunca sobrescreve: só acrescenta ao Cliente de destino
 //! o que ele ainda não tem, e aplicar de novo não muda nada. Um Módulo que
-//! o destino não usa fica de fora, com aviso. Dado com Vigência é copiado
-//! só na Vigência em vigor no Cliente modelo, com o mês inicial dado por
-//! [`copy_month`]; dado sem Vigência é copiado como está.
+//! o destino não usa fica de fora, com aviso. Dado com Vigência segue
+//! [`copy_vigencias`]: a Vigência do modelo em vigor no início das
+//! atividades do destino passa a valer nesse mês, e as seguintes vêm com o
+//! próprio mês; dado sem Vigência é copiado como está.
 //!
 //! Para acrescentar um item: uma variante em [`Item`], o nome e o Módulo
 //! dela, o dado em [`ClientState`] e a regra em `plan_item`.
@@ -18,7 +19,7 @@ use jiff::civil::Date;
 use pareia_core::YearMonth;
 
 use crate::check::{invalid, required};
-use crate::tax_regime::{self, Regime};
+use crate::tax_regime::Regime;
 use crate::{FieldChange, Invalid, Module};
 
 /// Um item que um Perfil de Cliente copia do Cliente modelo. Cada item
@@ -159,14 +160,29 @@ impl ClientProfile {
 /// O mês inicial de uma Vigência copiada para o Cliente de destino: o mês
 /// do início das atividades dele.
 ///
-/// Regra ainda em confirmação; toda cópia de dado com Vigência passa por
-/// aqui.
-///
 /// # Errors
 ///
 /// [`Invalid`] se a data estiver fora de 1900 a 2100.
 pub fn copy_month(activity_start: Date) -> Result<YearMonth, Invalid> {
     YearMonth::of(activity_start).map_err(|e| invalid(e.to_string()))
+}
+
+/// As Vigências do Cliente modelo que o destino recebe, em ordem crescente
+/// de mês. A que vale em `start` (ou, se nenhuma vale ainda, a mais
+/// antiga) passa a valer em `start`; as seguintes vêm com o próprio mês; as
+/// anteriores ficam de fora. Vazio se o modelo não tem nenhuma.
+#[must_use]
+pub fn copy_vigencias<T: Clone>(
+    model: &[(YearMonth, T)],
+    start: YearMonth,
+) -> Vec<(YearMonth, T)> {
+    let base = model.iter().rposition(|(m, _)| *m <= start).unwrap_or(0);
+    let Some((_, first)) = model.get(base) else {
+        return Vec::new();
+    };
+    std::iter::once((start, first.clone()))
+        .chain(model[base + 1..].iter().cloned())
+        .collect()
 }
 
 /// O que um Cliente tem nos itens que um Perfil de Cliente copia.
@@ -183,40 +199,40 @@ pub struct ClientState {
 /// Um dado a copiar para o Cliente de destino.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Copy {
-    /// Uma Vigência do Regime tributário.
-    TaxRegime {
-        /// Mês inicial no destino, dado por [`copy_month`].
-        effective_from: YearMonth,
-        /// O regime em vigor no Cliente modelo.
-        regime: Regime,
-    },
+    /// As Vigências do Regime tributário, dadas por [`copy_vigencias`]:
+    /// nunca vazio, em ordem crescente de mês.
+    TaxRegime(Vec<(YearMonth, Regime)>),
 }
 
 impl Copy {
-    /// A Vigência no destino, para dado com Vigência.
+    /// A primeira Vigência no destino, para dado com Vigência.
     #[must_use]
     pub fn effective_from(&self) -> Option<YearMonth> {
         match self {
-            Self::TaxRegime { effective_from, .. } => Some(*effective_from),
+            Self::TaxRegime(vigencias) => vigencias.first().map(|(m, _)| *m),
         }
     }
 
-    /// A Alteração cadastral que a cópia grava, com a data a partir da qual
-    /// vale.
+    /// As Alterações cadastrais que a cópia grava, uma por Vigência, com a
+    /// data a partir da qual cada uma vale.
     #[must_use]
-    pub fn change(&self) -> (FieldChange, Date) {
+    pub fn changes(&self) -> Vec<(FieldChange, Date)> {
         match self {
-            Self::TaxRegime {
-                effective_from,
-                regime,
-            } => (
-                FieldChange {
-                    field: "tax_regime",
-                    old_value: None,
-                    new_value: Some(regime_text(regime)),
-                },
-                effective_from.first_day(),
-            ),
+            Self::TaxRegime(vigencias) => {
+                let mut old = None;
+                vigencias
+                    .iter()
+                    .map(|(month, regime)| {
+                        let new = regime_text(regime);
+                        let change = FieldChange {
+                            field: "tax_regime",
+                            old_value: old.replace(new.clone()),
+                            new_value: Some(new),
+                        };
+                        (change, month.first_day())
+                    })
+                    .collect()
+            }
         }
     }
 }
@@ -287,13 +303,13 @@ impl Step {
             Item::TaxRegime => "regime tributário",
         };
         match &self.action {
-            Action::Copy(Copy::TaxRegime {
-                effective_from,
-                regime,
-            }) => format!(
-                "{what} {} copiado a partir de {effective_from}",
-                regime_text(regime)
-            ),
+            Action::Copy(Copy::TaxRegime(vigencias)) => {
+                let list: Vec<String> = vigencias
+                    .iter()
+                    .map(|(m, r)| format!("{} a partir de {m}", regime_text(r)))
+                    .collect();
+                format!("{what} copiado: {}", list.join("; "))
+            }
             Action::Skip(Skip::ModuleNotUsed) => {
                 format!("o Cliente não usa o módulo {}", self.module)
             }
@@ -308,8 +324,7 @@ impl Step {
 }
 
 /// Decide, item a item, o que o perfil copia para o Cliente de destino.
-/// `models` traz o estado de cada Cliente modelo do perfil; `today` diz
-/// qual Vigência do modelo está em vigor.
+/// `models` traz o estado de cada Cliente modelo do perfil.
 ///
 /// # Errors
 ///
@@ -320,7 +335,6 @@ pub fn plan(
     models: &BTreeMap<i64, ClientState>,
     destination_id: i64,
     destination: &ClientState,
-    today: Date,
 ) -> Result<Vec<Step>, Invalid> {
     profile.check_destination(destination_id)?;
     let mut steps = Vec::new();
@@ -334,7 +348,7 @@ pub fn plan(
         let used = destination.modules.contains(&entry.module);
         for &item in &entry.items {
             let action = if used {
-                plan_item(item, model, destination, today)?
+                plan_item(item, model, destination)?
             } else {
                 Action::Skip(Skip::ModuleNotUsed)
             };
@@ -353,24 +367,18 @@ fn plan_item(
     item: Item,
     model: &ClientState,
     destination: &ClientState,
-    today: Date,
 ) -> Result<Action, Invalid> {
     match item {
         Item::TaxRegime => {
             if !destination.tax_regimes.is_empty() {
                 return Ok(Action::Skip(Skip::AlreadyPresent));
             }
-            let month =
-                YearMonth::of(today).map_err(|e| invalid(e.to_string()))?;
-            let Some((_, regime)) =
-                tax_regime::in_effect(&model.tax_regimes, month, |(m, _)| *m)
-            else {
+            let start = copy_month(destination.activity_start)?;
+            let vigencias = copy_vigencias(&model.tax_regimes, start);
+            if vigencias.is_empty() {
                 return Ok(Action::Skip(Skip::MissingInModel));
-            };
-            Ok(Action::Copy(Copy::TaxRegime {
-                effective_from: copy_month(destination.activity_start)?,
-                regime: regime.clone(),
-            }))
+            }
+            Ok(Action::Copy(Copy::TaxRegime(vigencias)))
         }
     }
 }
@@ -438,8 +446,7 @@ mod tests {
         }
     }
 
-    /// Cliente modelo 9 com três Vigências: a de 2021 está em vigor em
-    /// 2026; a de 2030 ainda não.
+    /// Cliente modelo 9 com três Vigências.
     fn models() -> BTreeMap<i64, ClientState> {
         BTreeMap::from([(
             9,
@@ -453,8 +460,6 @@ mod tests {
             ),
         )])
     }
-
-    const TODAY: Date = date(2026, 12, 22);
 
     /// Uma edição do perfil, nos casos de validação.
     type Edit = fn(&mut ClientProfile);
@@ -518,14 +523,9 @@ mod tests {
         assert_eq!(profile(9).check_destination(1), Ok(()));
         let err = profile(9).check_destination(9).unwrap_err();
         assert!(err.0.contains("Cliente modelo do módulo fiscal"), "{err}");
-        let err = plan(
-            &profile(9),
-            &models(),
-            9,
-            &state(&[Module::Fiscal], &[]),
-            TODAY,
-        )
-        .unwrap_err();
+        let err =
+            plan(&profile(9), &models(), 9, &state(&[Module::Fiscal], &[]))
+                .unwrap_err();
         assert!(err.0.contains("Cliente modelo"), "{err}");
     }
 
@@ -537,19 +537,48 @@ mod tests {
     }
 
     #[test]
-    fn copies_only_the_vigencia_in_force_redated() {
-        let steps = plan(
-            &profile(9),
-            &models(),
-            1,
-            &state(&[Module::Fiscal], &[]),
-            TODAY,
-        )
-        .unwrap();
-        let copy = Copy::TaxRegime {
-            effective_from: month("2026-05"),
-            regime: simples(SimplesSize::Epp),
-        };
+    fn copy_vigencias_redates_the_one_in_force_and_keeps_the_later() {
+        let model = [
+            (month("2010-01"), 'a'),
+            (month("2016-01"), 'b'),
+            (month("2018-01"), 'c'),
+            (month("2021-01"), 'd'),
+        ];
+        assert_eq!(
+            copy_vigencias(&model, month("2017-03")),
+            [
+                (month("2017-03"), 'b'),
+                (month("2018-01"), 'c'),
+                (month("2021-01"), 'd'),
+            ]
+        );
+        assert_eq!(
+            copy_vigencias(&model, month("2026-05")),
+            [(month("2026-05"), 'd')]
+        );
+        assert_eq!(
+            copy_vigencias(&model, month("2018-01")),
+            [(month("2018-01"), 'c'), (month("2021-01"), 'd')]
+        );
+        // Nada vale ainda no início: a mais antiga passa a valer nele.
+        let later = [(month("2019-01"), 'a'), (month("2021-01"), 'b')];
+        assert_eq!(
+            copy_vigencias(&later, month("2017-03")),
+            [(month("2017-03"), 'a'), (month("2021-01"), 'b')]
+        );
+        assert_eq!(copy_vigencias::<char>(&[], month("2017-03")), []);
+    }
+
+    #[test]
+    fn copies_the_regime_from_the_activity_start() {
+        let mut destination = state(&[Module::Fiscal], &[]);
+        destination.activity_start = date(2015, 3, 15);
+        let steps = plan(&profile(9), &models(), 1, &destination).unwrap();
+        let copy = Copy::TaxRegime(vec![
+            (month("2015-03"), presumido()),
+            (month("2021-01"), simples(SimplesSize::Epp)),
+            (month("2030-01"), presumido()),
+        ]);
         assert_eq!(
             steps,
             [Step {
@@ -560,89 +589,67 @@ mod tests {
         );
         assert_eq!(
             steps[0].detail(),
-            "regime tributário simples_nacional/epp copiado a partir de \
-             2026-05"
+            "regime tributário copiado: lucro_presumido a partir de \
+             2015-03; simples_nacional/epp a partir de 2021-01; \
+             lucro_presumido a partir de 2030-01"
         );
-        assert_eq!(copy.effective_from(), Some(month("2026-05")));
+        assert_eq!(copy.effective_from(), Some(month("2015-03")));
+        let changes = copy.changes();
+        assert_eq!(changes.len(), 3);
         assert_eq!(
-            copy.change(),
+            changes[1],
             (
                 FieldChange {
                     field: "tax_regime",
-                    old_value: None,
+                    old_value: Some("lucro_presumido".into()),
                     new_value: Some("simples_nacional/epp".into()),
                 },
-                date(2026, 5, 1)
+                date(2021, 1, 1)
             )
         );
+        assert_eq!(changes[0].0.old_value, None);
+        assert_eq!(changes[0].1, date(2015, 3, 1));
     }
 
     #[test]
     fn never_replaces_and_a_second_run_copies_nothing() {
         let mut destination = state(&[Module::Fiscal], &[]);
-        let first =
-            plan(&profile(9), &models(), 1, &destination, TODAY).unwrap();
-        let Action::Copy(Copy::TaxRegime {
-            effective_from,
-            regime,
-        }) = &first[0].action
-        else {
+        let first = plan(&profile(9), &models(), 1, &destination).unwrap();
+        let Action::Copy(Copy::TaxRegime(vigencias)) = &first[0].action else {
             panic!("{first:?}");
         };
-        destination
-            .tax_regimes
-            .push((*effective_from, regime.clone()));
-        let second =
-            plan(&profile(9), &models(), 1, &destination, TODAY).unwrap();
+        destination.tax_regimes.clone_from(vigencias);
+        let second = plan(&profile(9), &models(), 1, &destination).unwrap();
         assert_eq!(second[0].action, Action::Skip(Skip::AlreadyPresent));
 
         // Um regime diferente do modelo também fica como está.
         let other = state(&[Module::Fiscal], &[("2026-05", presumido())]);
-        let steps = plan(&profile(9), &models(), 1, &other, TODAY).unwrap();
+        let steps = plan(&profile(9), &models(), 1, &other).unwrap();
         assert_eq!(steps[0].action, Action::Skip(Skip::AlreadyPresent));
         assert!(steps[0].detail().contains("nada foi substituído"));
     }
 
     #[test]
     fn skips_a_module_the_client_does_not_use() {
-        let steps = plan(
-            &profile(9),
-            &models(),
-            1,
-            &state(&[Module::Payroll], &[]),
-            TODAY,
-        )
-        .unwrap();
+        let steps =
+            plan(&profile(9), &models(), 1, &state(&[Module::Payroll], &[]))
+                .unwrap();
         assert_eq!(steps[0].action, Action::Skip(Skip::ModuleNotUsed));
         assert_eq!(steps[0].detail(), "o Cliente não usa o módulo fiscal");
     }
 
     #[test]
     fn skips_what_the_model_lacks() {
-        // Só uma Vigência futura: nada em vigor hoje.
-        let models = BTreeMap::from([(
-            9,
-            state(&[Module::Fiscal], &[("2030-01", presumido())]),
-        )]);
-        let steps = plan(
-            &profile(9),
-            &models,
-            1,
-            &state(&[Module::Fiscal], &[]),
-            TODAY,
-        )
-        .unwrap();
+        // O modelo não tem nenhuma Vigência.
+        let models = BTreeMap::from([(9, state(&[Module::Fiscal], &[]))]);
+        let steps =
+            plan(&profile(9), &models, 1, &state(&[Module::Fiscal], &[]))
+                .unwrap();
         assert_eq!(steps[0].action, Action::Skip(Skip::MissingInModel));
         assert_eq!(Skip::MissingInModel.to_string(), "missing_in_model");
 
-        let err = plan(
-            &profile(8),
-            &models,
-            1,
-            &state(&[Module::Fiscal], &[]),
-            TODAY,
-        )
-        .unwrap_err();
+        let err = plan(&profile(8), &models, 1, &state(&[Module::Fiscal], &[]))
+            .unwrap_err();
         assert!(err.0.contains("Cliente modelo 8"), "{err}");
     }
 
