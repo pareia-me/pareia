@@ -1,0 +1,16 @@
+[package]
+name = "pareia-clients"
+description = "Regras do cadastro de Clientes do pareia: dados obrigatórios, Alteração cadastral e Regime tributário por Vigência"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+jiff.workspace = true
+pareia-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

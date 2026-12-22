@@ -14,6 +14,21 @@ espelhos são só leitura e recebem cada push automaticamente:
 - <https://git.sr.ht/~ijanc/pareia> (projeto
   [pareia-me](https://sr.ht/~ijanc/pareia-me/))
 
+## Crates
+
+O pareia é um conjunto de bibliotecas de domínio, sem banco de dados nem
+servidor: cada regra é uma função pura, testável sem infraestrutura.
+
+- `pareia-core`: Inscrições (CNPJ, inclusive alfanumérico, CPF, CEI e
+  CAEPF) com dígito verificador e mês de vigência.
+- `pareia-clients`: cadastro de Clientes, Alteração cadastral e Regime
+  tributário por Vigência mensal.
+- `pareia-ledger`: Lotes e Lançamentos em partida dobrada.
+
+```sh
+cargo test
+```
+
 ## Licença
 
 [ISC](LICENSE).
