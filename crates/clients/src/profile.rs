@@ -108,7 +108,8 @@ pub struct ClientProfile {
 
 impl ClientProfile {
     /// Confere o perfil: nome obrigatório, Módulo sem repetição e, em cada
-    /// Módulo, ao menos um item, sem repetição e do próprio Módulo.
+    /// Módulo, itens sem repetição e do próprio Módulo. Um Módulo sem itens
+    /// só registra o Cliente modelo, para os itens que vierem depois.
     ///
     /// # Errors
     ///
@@ -119,9 +120,6 @@ impl ClientProfile {
             let m = entry.module;
             if self.modules[..i].iter().any(|e| e.module == m) {
                 return Err(invalid(format!("modules repete {m}")));
-            }
-            if entry.items.is_empty() {
-                return Err(invalid(format!("{m}: informe ao menos um item")));
             }
             for (j, item) in entry.items.iter().enumerate() {
                 if item.module() != m {
@@ -484,12 +482,19 @@ mod tests {
             ..profile(9)
         };
         assert_eq!(empty.validate(), Ok(()));
-        let cases: [(&str, Edit); 5] = [
+        let no_items = ClientProfile {
+            modules: vec![ModuleEntry {
+                items: Vec::new(),
+                ..profile(9).modules[0].clone()
+            }],
+            ..profile(9)
+        };
+        assert_eq!(no_items.validate(), Ok(()));
+        let cases: [(&str, Edit); 4] = [
             ("name é obrigatório", |p| p.name = " ".into()),
             ("modules repete fiscal", |p| {
                 p.modules.push(p.modules[0].clone());
             }),
-            ("ao menos um item", |p| p.modules[0].items.clear()),
             ("items repete tax_regime", |p| {
                 p.modules[0].items.push(Item::TaxRegime);
             }),
