@@ -1,0 +1,95 @@
+1015	S	Órgão Público do Poder Executivo Federal
+1023	S	Órgão Público do Poder Executivo Estadual ou do Distrito Federal
+1031	S	Órgão Público do Poder Executivo Municipal
+1040	S	Órgão Público do Poder Legislativo Federal
+1058	S	Órgão Público do Poder Legislativo Estadual ou do Distrito Federal
+1066	S	Órgão Público do Poder Legislativo Municipal
+1074	S	Órgão Público do Poder Judiciário Federal
+1082	S	Órgão Público do Poder Judiciário Estadual
+1104	S	Autarquia Federal
+1112	S	Autarquia Estadual ou do Distrito Federal
+1120	S	Autarquia Municipal
+1139	S	Fundação Pública de Direito Público Federal
+1147	S	Fundação Pública de Direito Público Estadual ou do Distrito Federal
+1155	S	Fundação Pública de Direito Público Municipal
+1163	S	Órgão Público Autônomo Federal
+1171	S	Órgão Público Autônomo Estadual ou do Distrito Federal
+1180	S	Órgão Público Autônomo Municipal
+1198	S	Comissão Polinacional
+1210	S	Consórcio Público de Direito Público (Associação Pública)
+1228	S	Consórcio Público de Direito Privado
+1236	S	Estado ou Distrito Federal
+1244	S	Município
+1252	S	Fundação Pública de Direito Privado Federal
+1260	S	Fundação Pública de Direito Privado Estadual ou do Distrito Federal
+1279	S	Fundação Pública de Direito Privado Municipal
+1287	S	Fundo Público da Administração Indireta Federal
+1295	S	Fundo Público da Administração Indireta Estadual ou do Distrito Federal
+1309	S	Fundo Público da Administração Indireta Municipal
+1317	S	Fundo Público da Administração Direta Federal
+1325	S	Fundo Público da Administração Direta Estadual ou do Distrito Federal
+1333	S	Fundo Público da Administração Direta Municipal
+1341	S	União
+1350	S	Entidade Pública Sob Regime Especial
+2011	S	Empresa Pública
+2038	S	Sociedade de Economia Mista
+2046	S	Sociedade Anônima Aberta
+2054	S	Sociedade Anônima Fechada
+2062	S	Sociedade Empresária Limitada
+2070	S	Sociedade Empresária em Nome Coletivo
+2089	S	Sociedade Empresária em Comandita Simples
+2097	S	Sociedade Empresária em Comandita por Ações
+2100	S	Sociedade Mercantil de Capital e Indústria
+2127	S	Sociedade em Conta de Participação
+2135	S	Empresário (Individual)
+2143	S	Cooperativa
+2151	S	Consórcio de Sociedades
+2160	S	Grupo de Sociedades
+2178	S	Estabelecimento, no Brasil, de Sociedade Estrangeira
+2194	S	Estabelecimento, no Brasil, de Empresa Binacional Argentino-Brasileira
+2216	S	Empresa Domiciliada no Exterior
+2224	S	Clube/Fundo de Investimento
+2232	S	Sociedade Simples Pura
+2240	S	Sociedade Simples Limitada
+2259	S	Sociedade Simples em Nome Coletivo
+2267	S	Sociedade Simples em Comandita Simples
+2275	S	Empresa Binacional
+2283	S	Consórcio de Empregadores
+2291	S	Consórcio Simples
+2305	S	Empresa Individual de Responsabilidade Limitada (de Natureza Empresária)
+2313	S	Empresa Individual de Responsabilidade Limitada (de Natureza Simples)
+2321	S	Sociedade Unipessoal de Advocacia
+2330	S	Cooperativas de Consumo
+2348	S	Empresa Simples de Inovação
+3034	S	Serviço Notarial e Registral (Cartório)
+3069	S	Fundação Privada
+3077	S	Serviço Social Autônomo
+3085	S	Condomínio Edilício
+3107	S	Comissão de Conciliação Prévia
+3115	S	Entidade de Mediação e Arbitragem
+3131	S	Entidade Sindical
+3204	S	Estabelecimento, no Brasil, de Fundação ou Associação Estrangeiras
+3212	S	Fundação ou Associação Domiciliada no Exterior
+3220	S	Organização Religiosa
+3239	S	Comunidade Indígena
+3247	S	Fundo Privado
+3255	S	Órgão de Direção Nacional de Partido Político
+3263	S	Órgão de Direção Regional de Partido Político
+3271	S	Órgão de Direção Local de Partido Político
+3280	S	Comitê Financeiro de Partido Político
+3298	S	Frente Plebiscitária ou Referendária
+3301	S	Organização Social (OS)
+3310	S	Demais Condomínios
+3328	S	Plano de Benefícios de Previdência Complementar Fechada
+3999	S	Associação Privada
+4014	S	Empresa Individual Imobiliária
+4022	N	Segurado Especial
+4081	N	Contribuinte individual
+4090	S	Candidato a Cargo Político Eletivo
+4111	N	Leiloeiro
+4120	S	Produtor Rural (Pessoa Física)
+4138	S	Pessoas físicas contribuintes da CBS e do IBS
+4146	S	Transportador autônomo de carga (TAC)
+5010	S	Organização Internacional
+5029	S	Representação Diplomática Estrangeira
+5037	S	Outras Instituições Extraterritoriais

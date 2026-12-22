@@ -1,0 +1,11 @@
+[package]
+name = "pareia-reference"
+description = "Tabelas de referência do pareia: UFs, municípios do IBGE, CNAE e natureza jurídica"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

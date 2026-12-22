@@ -24,6 +24,8 @@ servidor: cada regra é uma função pura, testável sem infraestrutura.
 - `pareia-clients`: cadastro de Clientes, Alteração cadastral e Regime
   tributário por Vigência mensal.
 - `pareia-ledger`: Lotes e Lançamentos em partida dobrada.
+- `pareia-reference`: tabelas de referência oficiais: UFs, municípios do
+  IBGE, CNAE e natureza jurídica.
 
 ```sh
 cargo test

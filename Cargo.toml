@@ -12,6 +12,7 @@ repository = "https://git.pareia.me/pareia/"
 [workspace.dependencies]
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 pareia-core = { path = "crates/core" }
+pareia-reference = { path = "crates/reference" }
 rust_decimal = { version = "1", default-features = false, features = ["std"] }
 thiserror = "2"
 
