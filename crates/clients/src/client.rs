@@ -6,7 +6,8 @@ use std::str::FromStr;
 use jiff::civil::Date;
 use pareia_core::TaxId;
 
-use crate::Invalid;
+use crate::check::{date, digits, email, invalid, optional, required, state};
+use crate::{Invalid, Module};
 
 /// Menor data aceita em qualquer campo de data do cadastro.
 pub const MIN_DATE: Date = jiff::civil::date(1900, 1, 1);
@@ -118,59 +119,20 @@ pub struct ClientData {
     pub status_reason: Option<String>,
     /// Fim do contrato; `None` quando indeterminado.
     pub contract_end: Option<Date>,
-}
-
-fn invalid(message: impl Into<String>) -> Invalid {
-    Invalid(message.into())
-}
-
-fn required(field: &str, value: &str) -> Result<(), Invalid> {
-    if value.trim().is_empty() {
-        return Err(invalid(format!("{field} é obrigatório")));
-    }
-    Ok(())
-}
-
-fn optional(field: &str, value: Option<&String>) -> Result<(), Invalid> {
-    if value.is_some_and(|v| v.trim().is_empty()) {
-        return Err(invalid(format!("{field} não pode ser vazio; use null")));
-    }
-    Ok(())
-}
-
-fn digits(
-    field: &str,
-    value: Option<&String>,
-    len: usize,
-) -> Result<(), Invalid> {
-    if let Some(v) = value
-        && (v.len() != len || !v.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Err(invalid(format!("{field} tem {len} dígitos")));
-    }
-    Ok(())
-}
-
-/// Confere se a data está entre [`MIN_DATE`] e [`MAX_DATE`].
-///
-/// # Errors
-///
-/// [`Invalid`] com o nome do campo.
-pub(crate) fn date(field: &str, value: Option<Date>) -> Result<(), Invalid> {
-    if let Some(d) = value
-        && !(MIN_DATE..=MAX_DATE).contains(&d)
-    {
-        return Err(invalid(format!(
-            "{field} fora do intervalo de {MIN_DATE} a {MAX_DATE}"
-        )));
-    }
-    Ok(())
+    /// CNAE principal: a subclasse, 7 dígitos.
+    pub main_cnae: Option<String>,
+    /// CNAEs secundários, na ordem do cadastro; só com CNAE principal.
+    pub secondary_cnaes: Vec<String>,
+    /// Módulos usados: as áreas em que o Escritório atende o Cliente.
+    pub modules: Vec<Module>,
 }
 
 impl ClientData {
     /// Confere o cadastro. Obrigatórios: Inscrição (já válida pelo tipo),
     /// código, natureza jurídica, apelido, nome, razão social, UF e início
-    /// das atividades. Datas fora de 1900 a 2100 são recusadas.
+    /// das atividades. Datas fora de 1900 a 2100 são recusadas. CNAEs são
+    /// subclasses de 7 dígitos, os secundários sem repetição e só com
+    /// principal; Módulos não se repetem.
     ///
     /// # Errors
     ///
@@ -183,12 +145,7 @@ impl ClientData {
         required("nickname", &self.nickname)?;
         required("name", &self.name)?;
         required("legal_name", &self.legal_name)?;
-        if !STATES.contains(&self.state.as_str()) {
-            return Err(invalid(format!(
-                "state {:?} não é uma UF",
-                self.state
-            )));
-        }
+        state("state", Some(&self.state))?;
         for (field, value) in [
             ("trade_name", &self.trade_name),
             ("street_type", &self.street_type),
@@ -207,28 +164,48 @@ impl ClientData {
         }
         digits("municipality_code", self.municipality_code.as_ref(), 7)?;
         digits("postal_code", self.postal_code.as_ref(), 8)?;
-        if let Some(email) = &self.email {
-            let ok = email.split_once('@').is_some_and(|(user, host)| {
-                !user.is_empty()
-                    && !host.is_empty()
-                    && !host.contains('@')
-                    && !email.chars().any(char::is_whitespace)
-            });
-            if !ok {
-                return Err(invalid(format!("email {email:?} inválido")));
-            }
-        }
+        email("email", self.email.as_ref())?;
         date("activity_start", Some(self.activity_start))?;
         date("client_since", Some(self.client_since))?;
         date("nire_date", self.nire_date)?;
         date("status_date", self.status_date)?;
         date("contract_end", self.contract_end)?;
+        self.validate_cnaes()?;
+        for (i, m) in self.modules.iter().enumerate() {
+            if self.modules[..i].contains(m) {
+                return Err(invalid(format!("modules repete {m}")));
+            }
+        }
+        Ok(())
+    }
+
+    /// CNAE principal com 7 dígitos; secundários com 7 dígitos, sem
+    /// repetição, sem o principal e só quando há principal.
+    fn validate_cnaes(&self) -> Result<(), Invalid> {
+        digits("main_cnae", self.main_cnae.as_ref(), 7)?;
+        if self.main_cnae.is_none() && !self.secondary_cnaes.is_empty() {
+            return Err(invalid("secondary_cnaes exige main_cnae informado"));
+        }
+        for (i, code) in self.secondary_cnaes.iter().enumerate() {
+            digits("secondary_cnaes", Some(code), 7)?;
+            if self.main_cnae.as_ref() == Some(code) {
+                return Err(invalid(format!(
+                    "secondary_cnaes repete o CNAE principal {code}"
+                )));
+            }
+            if self.secondary_cnaes[..i].contains(code) {
+                return Err(invalid(format!("secondary_cnaes repete {code}")));
+            }
+        }
         Ok(())
     }
 
     /// Cada campo em texto, com o nome usado nas integrações.
     fn fields(&self) -> Vec<(&'static str, Option<String>)> {
         let d = |v: Option<Date>| v.map(|d| d.to_string());
+        let mut modules = self.modules.clone();
+        modules.sort();
+        let modules: Vec<_> = modules.iter().map(|m| m.as_str()).collect();
         vec![
             ("code", Some(self.code.to_string())),
             ("tax_id_kind", Some(self.tax_id.kind().as_str().to_owned())),
@@ -262,8 +239,22 @@ impl ClientData {
             ("status_date", d(self.status_date)),
             ("status_reason", self.status_reason.clone()),
             ("contract_end", d(self.contract_end)),
+            ("main_cnae", self.main_cnae.clone()),
+            ("secondary_cnaes", list(&self.secondary_cnaes)),
+            ("modules", list(&modules)),
         ]
     }
+}
+
+/// Itens separados por vírgula; `None` se a lista é vazia.
+fn list<T: AsRef<str>>(items: &[T]) -> Option<String> {
+    (!items.is_empty()).then(|| {
+        items
+            .iter()
+            .map(AsRef::as_ref)
+            .collect::<Vec<_>>()
+            .join(",")
+    })
 }
 
 /// Um campo que mudou: a base de uma Alteração cadastral.
@@ -330,6 +321,9 @@ mod tests {
             status_date: None,
             status_reason: None,
             contract_end: None,
+            main_cnae: None,
+            secondary_cnaes: Vec::new(),
+            modules: Vec::new(),
         }
     }
 
@@ -389,6 +383,82 @@ mod tests {
             ]
         );
         assert_eq!(changes(&old, &old), []);
+    }
+
+    #[test]
+    fn cnaes_are_subclasses_with_a_main_one() {
+        let mut d = data();
+        d.main_cnae = Some("4721102".into());
+        d.secondary_cnaes = vec!["5611203".into(), "4712100".into()];
+        assert_eq!(d.validate(), Ok(()));
+        let cases: [(&str, Edit); 5] = [
+            ("main_cnae tem 7", |d| {
+                d.main_cnae = Some("4721-1/02".into());
+            }),
+            ("secondary_cnaes tem 7", |d| {
+                d.secondary_cnaes.push("47121".into());
+            }),
+            ("exige main_cnae", |d| d.main_cnae = None),
+            ("repete o CNAE principal", |d| {
+                d.secondary_cnaes.push("4721102".into());
+            }),
+            ("repete 5611203", |d| {
+                d.secondary_cnaes.push("5611203".into());
+            }),
+        ];
+        for (reason, edit) in cases {
+            let mut bad = d.clone();
+            edit(&mut bad);
+            let result = bad.validate();
+            assert!(
+                matches!(&result, Err(Invalid(m)) if m.contains(reason)),
+                "{reason}: {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn modules_do_not_repeat_and_compare_as_sets() {
+        let mut old = data();
+        old.modules = vec![Module::Payroll, Module::Accounting];
+        assert_eq!(old.validate(), Ok(()));
+        let mut new = old.clone();
+        new.modules = vec![Module::Accounting, Module::Payroll];
+        assert_eq!(changes(&old, &new), []);
+        new.modules.push(Module::Fees);
+        assert_eq!(
+            changes(&old, &new),
+            [FieldChange {
+                field: "modules",
+                old_value: Some("accounting,payroll".into()),
+                new_value: Some("accounting,payroll,fees".into()),
+            }]
+        );
+        new.modules.push(Module::Fees);
+        assert!(new.validate().is_err_and(|e| e.0.contains("repete fees")));
+    }
+
+    #[test]
+    fn cnae_changes_are_tracked() {
+        let old = data();
+        let mut new = data();
+        new.main_cnae = Some("4721102".into());
+        new.secondary_cnaes = vec!["5611203".into(), "4712100".into()];
+        assert_eq!(
+            changes(&old, &new),
+            [
+                FieldChange {
+                    field: "main_cnae",
+                    old_value: None,
+                    new_value: Some("4721102".into()),
+                },
+                FieldChange {
+                    field: "secondary_cnaes",
+                    old_value: None,
+                    new_value: Some("5611203,4712100".into()),
+                },
+            ]
+        );
     }
 
     #[test]
