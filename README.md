@@ -21,10 +21,11 @@ servidor: cada regra é uma função pura, testável sem infraestrutura.
 
 - `pareia-core`: Inscrições (CNPJ, inclusive alfanumérico, CPF, CEI e
   CAEPF) com dígito verificador e mês de vigência.
-- `pareia-clients`: cadastro de Clientes (com CNAEs e Módulos usados),
-  Alteração cadastral, Responsável legal, Quadro societário por data,
-  Regime tributário por Vigência mensal, Organizações contábeis e
-  Contadores.
+- `pareia-clients`: cadastro de Clientes (com CNAEs, Módulos usados e
+  Cliente só modelo), Alteração cadastral, Responsável legal, Quadro
+  societário por data, Regime tributário por Vigência mensal,
+  Organizações contábeis, Contadores e Perfis de Cliente, que copiam a
+  configuração de um Cliente modelo sem sobrescrever nada.
 - `pareia-ledger`: Lotes e Lançamentos em partida dobrada.
 - `pareia-reference`: tabelas de referência oficiais: UFs, municípios do
   IBGE, CNAE e natureza jurídica.

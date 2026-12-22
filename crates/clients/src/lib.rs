@@ -1,7 +1,8 @@
 //! Regras do cadastro de Clientes: o que um cadastro precisa ter, quais
 //! campos mudaram entre duas versões (Alteração cadastral), o Responsável
 //! legal, o Quadro societário por data, o Regime tributário por Vigência
-//! mensal, e as Organizações contábeis e os Contadores do Escritório.
+//! mensal, as Organizações contábeis e os Contadores do Escritório, e os
+//! Perfis de Cliente, que copiam a configuração de um Cliente modelo.
 //!
 //! Nada aqui lê ou grava dados: quem persiste chama estas funções antes de
 //! gravar.
@@ -12,6 +13,7 @@ mod client;
 pub mod legal_representative;
 mod module;
 pub mod partners;
+pub mod profile;
 pub mod tax_regime;
 
 pub use client::{
