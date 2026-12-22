@@ -36,7 +36,7 @@ impl Cnpj {
     }
 }
 
-fn check_digits(base: &[u8]) -> [u8; 2] {
+pub(crate) fn check_digits(base: &[u8]) -> [u8; 2] {
     let value = |c: &u8| u32::from(*c) - 48;
     let first = mod11(base.iter().map(value), &WEIGHTS[1..]);
     let second = mod11(

@@ -1,6 +1,6 @@
 [package]
 name = "pareia-core"
-description = "Tipos básicos do pareia: CNPJ, CPF"
+description = "Tipos básicos do pareia: Inscrições (CNPJ, CPF, CEI, CAEPF) e mês de vigência"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+jiff.workspace = true
 thiserror.workspace = true
 
 [lints]

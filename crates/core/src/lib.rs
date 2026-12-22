@@ -1,12 +1,20 @@
 //! Tipos básicos compartilhados pelos módulos do pareia.
 
+mod caepf;
+mod cei;
 mod cnpj;
 mod cpf;
+mod tax_id;
+mod year_month;
 
+pub use caepf::Caepf;
+pub use cei::Cei;
 pub use cnpj::Cnpj;
 pub use cpf::Cpf;
+pub use tax_id::{TaxId, TaxIdKind, UnknownTaxIdKind};
+pub use year_month::{InvalidYearMonth, YearMonth};
 
-/// Motivo pelo qual um CNPJ ou CPF foi recusado.
+/// Motivo pelo qual uma Inscrição (CNPJ, CPF, CEI ou CAEPF) foi recusada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum DocumentError {
     /// Quantidade de caracteres diferente da esperada, sem contar a máscara.
@@ -53,4 +61,30 @@ fn mod11(values: impl Iterator<Item = u32>, weights: &[u32]) -> u8 {
     } else {
         u8::try_from(11 - rest).unwrap_or(0)
     }
+}
+
+/// Remove a máscara e confere tamanho, dígitos e repetição; devolve os
+/// dígitos em ASCII.
+fn digits<const N: usize>(input: &str) -> Result<[u8; N], DocumentError> {
+    let s = normalize(input);
+    let found = s.chars().count();
+    if found != N {
+        return Err(DocumentError::Length { expected: N, found });
+    }
+    if let Some((i, c)) =
+        s.chars().enumerate().find(|(_, c)| !c.is_ascii_digit())
+    {
+        return Err(DocumentError::Character {
+            position: i + 1,
+            found: c,
+        });
+    }
+    let bytes: [u8; N] = s
+        .as_bytes()
+        .try_into()
+        .map_err(|_| DocumentError::Length { expected: N, found })?;
+    if bytes.iter().all(|b| *b == bytes[0]) {
+        return Err(DocumentError::Repeated);
+    }
+    Ok(bytes)
 }
