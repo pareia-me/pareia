@@ -24,8 +24,9 @@ servidor: cada regra é uma função pura, testável sem infraestrutura.
 - `pareia-clients`: cadastro de Clientes (com CNAEs, Módulos usados e
   Cliente só modelo), Alteração cadastral, Responsável legal, Quadro
   societário por data, Regime tributário por Vigência mensal,
-  Organizações contábeis, Contadores e Perfis de Cliente, que copiam a
-  configuração de um Cliente modelo sem sobrescrever nada.
+  Organizações contábeis, Contadores, Perfis de Cliente, que copiam a
+  configuração de um Cliente modelo sem sobrescrever nada, e Data de corte
+  e Fechamento por Cliente e Módulo.
 - `pareia-ledger`: Lotes e Lançamentos em partida dobrada.
 - `pareia-reference`: tabelas de referência oficiais: UFs, municípios do
   IBGE, CNAE e natureza jurídica.

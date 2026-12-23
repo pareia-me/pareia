@@ -39,6 +39,23 @@ impl Module {
         Self::DocumentDelivery,
     ];
 
+    /// Os módulos que calculam, na ordem de exibição: só eles têm Data de
+    /// corte e Fechamento.
+    pub const COMPUTING: [Self; 5] = [
+        Self::Accounting,
+        Self::Fiscal,
+        Self::Payroll,
+        Self::FixedAssets,
+        Self::Lalur,
+    ];
+
+    /// Se o módulo calcula (escrituração, apuração, folha, depreciação,
+    /// Lalur) e por isso tem Data de corte e Fechamento.
+    #[must_use]
+    pub fn computes(self) -> bool {
+        Self::COMPUTING.contains(&self)
+    }
+
     /// O nome em texto, como `fixed_assets`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
@@ -82,6 +99,15 @@ mod tests {
             assert_eq!(m.as_str().parse::<Module>(), Ok(m));
         }
         assert!("atualizar".parse::<Module>().is_err());
+    }
+
+    #[test]
+    fn only_computing_modules_compute() {
+        let computing: Vec<_> =
+            Module::ALL.into_iter().filter(|m| m.computes()).collect();
+        assert_eq!(computing, Module::COMPUTING);
+        assert!(!Module::Fees.computes());
+        assert!(!Module::DocumentDelivery.computes());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "pareia-clients"
-description = "Regras do cadastro de Clientes do pareia: dados obrigatórios, Alteração cadastral, Responsável legal, Quadro societário, Regime tributário por Vigência, Organizações contábeis, Contadores e Perfis de Cliente"
+description = "Regras do cadastro de Clientes do pareia: dados obrigatórios, Alteração cadastral, Responsável legal, Quadro societário, Regime tributário por Vigência, Organizações contábeis, Contadores, Perfis de Cliente, Data de corte e Fechamento"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -11,6 +11,9 @@
 //!
 //! Para acrescentar um item: uma variante em [`Item`], o nome e o Módulo
 //! dela, o dado em [`ClientState`] e a regra em `plan_item`.
+//!
+//! A Data de corte e o Fechamento ([`crate::period`]) nunca são itens: são
+//! de cada Cliente, e nenhum perfil os copia.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -23,7 +26,8 @@ use crate::tax_regime::Regime;
 use crate::{FieldChange, Invalid, Module};
 
 /// Um item que um Perfil de Cliente copia do Cliente modelo. Cada item
-/// pertence a um Módulo, e o nome só é único dentro do Módulo.
+/// pertence a um Módulo, e o nome só é único dentro do Módulo. Data de
+/// corte e Fechamento ficam de fora de propósito: nunca são copiados.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
     /// Regime tributário, do módulo de escrita fiscal.
