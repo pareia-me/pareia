@@ -23,7 +23,8 @@ servidor: cada regra é uma função pura, testável sem infraestrutura.
   CAEPF) com dígito verificador e mês de vigência.
 - `pareia-clients`: cadastro de Clientes (com CNAEs, Módulos usados e
   Cliente só modelo), Alteração cadastral, Responsável legal, Quadro
-  societário por data, Regime tributário por Vigência mensal,
+  societário por data (com capital social, representante do Sócio e
+  beneficiário final), Regime tributário por Vigência mensal,
   Organizações contábeis, Contadores, Perfis de Cliente, que copiam a
   configuração de um Cliente modelo sem sobrescrever nada, e Data de corte
   e Fechamento por Cliente e Módulo.

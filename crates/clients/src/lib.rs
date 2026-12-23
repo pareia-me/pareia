@@ -1,6 +1,7 @@
 //! Regras do cadastro de Clientes: o que um cadastro precisa ter, quais
 //! campos mudaram entre duas versões (Alteração cadastral), o Responsável
-//! legal, o Quadro societário por data, o Regime tributário por Vigência
+//! legal, o Quadro societário por data, com capital social, representante
+//! do Sócio e beneficiário final, o Regime tributário por Vigência
 //! mensal, as Organizações contábeis e os Contadores do Escritório, os
 //! Perfis de Cliente, que copiam a configuração de um Cliente modelo, e a
 //! Data de corte e o Fechamento de cada Módulo que calcula.

@@ -1,6 +1,6 @@
 [package]
 name = "pareia-clients"
-description = "Regras do cadastro de Clientes do pareia: dados obrigatórios, Alteração cadastral, Responsável legal, Quadro societário, Regime tributário por Vigência, Organizações contábeis, Contadores, Perfis de Cliente, Data de corte e Fechamento"
+description = "Regras do cadastro de Clientes do pareia: dados obrigatórios, Alteração cadastral, Responsável legal, Quadro societário com capital social, Regime tributário por Vigência, Organizações contábeis, Contadores, Perfis de Cliente, Data de corte e Fechamento"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ repository.workspace = true
 jiff.workspace = true
 pareia-core.workspace = true
 pareia-reference.workspace = true
+rust_decimal.workspace = true
 thiserror.workspace = true
 
 [lints]

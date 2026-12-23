@@ -188,6 +188,7 @@ dependencies = [
  "jiff",
  "pareia-core",
  "pareia-reference",
+ "rust_decimal",
  "thiserror",
 ]
 

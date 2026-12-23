@@ -1,11 +1,13 @@
-//! Quadro societário por data: cada quadro lista os Sócios a partir da sua
-//! data e vale até o dia anterior ao quadro seguinte; o último vale sem fim.
+//! Quadro societário por data: cada quadro lista os Sócios e o capital
+//! social a partir da sua data e vale até o dia anterior ao quadro
+//! seguinte; o último vale sem fim.
 
 use std::fmt;
 use std::str::FromStr;
 
 use jiff::civil::Date;
-use pareia_core::{TaxId, TaxIdKind};
+use pareia_core::{Cpf, TaxId, TaxIdKind};
+use rust_decimal::Decimal;
 
 use crate::Invalid;
 use crate::check::{date, digits, invalid, optional, required};
@@ -74,6 +76,107 @@ impl fmt::Display for Share {
     }
 }
 
+/// Valor em reais, de zero a 999.999.999.999.999,99, com até duas casas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Money(Decimal);
+
+impl Money {
+    /// Zero.
+    pub const ZERO: Self = Self(Decimal::from_parts(0, 0, 0, false, 2));
+
+    /// O maior valor: 999.999.999.999.999,99 (cabe em `numeric(17,2)`).
+    pub const MAX: Self =
+        Self(Decimal::from_parts(0x5d89_ffff, 0x0163_4578, 0, false, 2));
+
+    /// O valor, com até duas casas.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`] negativo, com mais de duas casas ou acima de
+    /// [`Money::MAX`].
+    pub fn new(value: Decimal) -> Result<Self, Invalid> {
+        if value.is_sign_negative() && !value.is_zero() {
+            return Err(invalid("valor negativo"));
+        }
+        if value.normalize().scale() > 2 {
+            return Err(invalid("valor com mais de duas casas"));
+        }
+        if value > Self::MAX.0 {
+            return Err(invalid(format!("valor acima de {}", Self::MAX)));
+        }
+        let mut value = value.abs();
+        value.rescale(2);
+        Ok(Self(value))
+    }
+
+    /// O valor em reais.
+    #[must_use]
+    pub fn amount(self) -> Decimal {
+        self.0
+    }
+}
+
+impl FromStr for Money {
+    type Err = Invalid;
+
+    /// Lê o valor com ponto e até duas casas: `1500000`, `1500000.5`,
+    /// `1500000.50`.
+    fn from_str(s: &str) -> Result<Self, Invalid> {
+        let bad = || {
+            invalid(format!(
+                "valor {s:?} inválido; use reais com ponto e até duas \
+                 casas, como 1500000.00"
+            ))
+        };
+        let (whole, fraction) = s.split_once('.').unwrap_or((s, ""));
+        let all_digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit());
+        if whole.is_empty()
+            || whole.len() > 15
+            || fraction.len() > 2
+            || (s.contains('.') && fraction.is_empty())
+            || !all_digits(whole)
+            || !all_digits(fraction)
+        {
+            return Err(bad());
+        }
+        Self::new(s.parse().map_err(|_| bad())?)
+    }
+}
+
+impl fmt::Display for Money {
+    /// Escreve com ponto e duas casas: `1500000.00`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// Qualificações de Sócio que exigem representante: incapaz, menor,
+/// comanditário incapaz, titular incapaz e titular menor.
+pub const REPRESENTED: [&str; 5] = ["29", "30", "58", "67", "68"];
+
+/// Qualificação de beneficiário final na tabela de qualificação de sócios
+/// da Receita Federal, para quem não é Sócio.
+pub const BENEFICIAL_OWNER: &str = "69";
+
+/// Quem representa um Sócio menor, incapaz ou residente no exterior.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartnerRepresentative {
+    /// CPF.
+    pub cpf: Cpf,
+    /// Nome.
+    pub name: String,
+    /// Qualificação na tabela de qualificação de sócios da Receita Federal,
+    /// 2 dígitos: 17 procurador, 09 curador, 14 mãe, 15 pai, 35 tutor.
+    pub qualification: String,
+}
+
+impl PartnerRepresentative {
+    fn validate(&self) -> Result<(), Invalid> {
+        required("representative.name", &self.name)?;
+        digits("representative.qualification", Some(&self.qualification), 2)
+    }
+}
+
 /// Um Sócio num quadro societário.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Partner {
@@ -92,6 +195,14 @@ pub struct Partner {
     pub entry_date: Date,
     /// Data de saída da sociedade.
     pub exit_date: Option<Date>,
+    /// Capital integralizado.
+    pub paid_in_capital: Option<Money>,
+    /// Capital a integralizar.
+    pub unpaid_capital: Option<Money>,
+    /// Representante do Sócio.
+    pub representative: Option<PartnerRepresentative>,
+    /// Beneficiário final do Cliente: só pessoa física.
+    pub beneficial_owner: bool,
 }
 
 impl Partner {
@@ -115,20 +226,57 @@ impl Partner {
         if self.exit_date.is_some_and(|exit| exit < self.entry_date) {
             return Err(invalid("exit_date é anterior a entry_date"));
         }
+        if let Some(rep) = &self.representative {
+            rep.validate()?;
+            if rep.cpf.as_str() == self.tax_id.as_str() {
+                return Err(invalid("representative.cpf é o do próprio sócio"));
+            }
+        } else if REPRESENTED.contains(&self.qualification.as_str()) {
+            return Err(invalid(format!(
+                "sócio com qualificação {} precisa de representative",
+                self.qualification
+            )));
+        }
+        if self.beneficial_owner && self.tax_id.kind() != TaxIdKind::Cpf {
+            return Err(invalid("beneficial_owner só para sócio com CPF"));
+        }
+        if self.qualification == BENEFICIAL_OWNER && !self.beneficial_owner {
+            return Err(invalid(format!(
+                "qualificação {BENEFICIAL_OWNER} exige beneficial_owner"
+            )));
+        }
         Ok(())
+    }
+
+    /// Capital integralizado mais o a integralizar; `None` sem nenhum dos
+    /// dois.
+    #[must_use]
+    pub fn capital(&self) -> Option<Decimal> {
+        match (self.paid_in_capital, self.unpaid_capital) {
+            (None, None) => None,
+            (paid, unpaid) => Some(
+                paid.unwrap_or(Money::ZERO).amount()
+                    + unpaid.unwrap_or(Money::ZERO).amount(),
+            ),
+        }
     }
 }
 
-/// Os Sócios de um quadro societário, na ordem do cadastro.
+/// O capital social e os Sócios de um quadro societário, na ordem do
+/// cadastro.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartnerComposition {
+    /// Capital social.
+    pub share_capital: Option<Money>,
     /// Os Sócios.
     pub partners: Vec<Partner>,
 }
 
 impl PartnerComposition {
     /// Confere o quadro: pelo menos um Sócio, cada um válido, a mesma
-    /// Inscrição uma vez só e a soma das participações até 100%.
+    /// Inscrição uma vez só, a soma das participações até 100% e o capital
+    /// social acima de zero. Com capital de algum Sócio, o quadro precisa
+    /// do capital social, e a soma do capital dos Sócios vai até ele.
     ///
     /// # Errors
     ///
@@ -160,6 +308,32 @@ impl PartnerComposition {
                 "a soma das participações é {}.{:02}%, acima de 100%",
                 total / 100,
                 total % 100
+            )));
+        }
+        self.validate_capital()
+    }
+
+    fn validate_capital(&self) -> Result<(), Invalid> {
+        if self.share_capital == Some(Money::ZERO) {
+            return Err(invalid("share_capital é maior que zero"));
+        }
+        let Some(partners) = self
+            .partners
+            .iter()
+            .filter_map(Partner::capital)
+            .reduce(|a, b| a + b)
+        else {
+            return Ok(());
+        };
+        let Some(share_capital) = self.share_capital else {
+            return Err(invalid(
+                "capital de sócio exige share_capital no quadro",
+            ));
+        };
+        if partners > share_capital.amount() {
+            return Err(invalid(format!(
+                "a soma do capital dos sócios é {partners}, acima do \
+                 share_capital de {share_capital}"
             )));
         }
         Ok(())
@@ -229,6 +403,21 @@ mod tests {
             role: None,
             entry_date: date(2020, 1, 1),
             exit_date: None,
+            paid_in_capital: None,
+            unpaid_capital: None,
+            representative: None,
+            beneficial_owner: false,
+        }
+    }
+
+    fn money(s: &str) -> Money {
+        s.parse().unwrap()
+    }
+
+    fn composition(partners: Vec<Partner>) -> PartnerComposition {
+        PartnerComposition {
+            share_capital: None,
+            partners,
         }
     }
 
@@ -255,28 +444,20 @@ mod tests {
 
     #[test]
     fn composition_up_to_one_hundred_percent() {
-        let full = PartnerComposition {
-            partners: vec![cpf("60"), cnpj("40")],
-        };
+        let full = composition(vec![cpf("60"), cnpj("40")]);
         assert_eq!(full.validate(), Ok(()));
-        let partial = PartnerComposition {
-            partners: vec![cpf("50")],
-        };
+        let partial = composition(vec![cpf("50")]);
         assert_eq!(partial.validate(), Ok(()));
-        let over = PartnerComposition {
-            partners: vec![cpf("60"), cnpj("40.01")],
-        };
+        let over = composition(vec![cpf("60"), cnpj("40.01")]);
         let err = over.validate().unwrap_err();
         assert!(err.0.contains("100.01%"), "{err}");
     }
 
     #[test]
     fn composition_refuses_empty_and_repeated() {
-        let empty = PartnerComposition { partners: vec![] };
+        let empty = composition(vec![]);
         assert!(empty.validate().is_err());
-        let repeated = PartnerComposition {
-            partners: vec![cpf("10"), cpf("20")],
-        };
+        let repeated = composition(vec![cpf("10"), cpf("20")]);
         let err = repeated.validate().unwrap_err();
         assert!(err.0.contains("partners[2]"), "{err}");
     }
@@ -297,10 +478,112 @@ mod tests {
         assert_eq!(p.validate(), Ok(()));
         let mut p = cpf("10");
         p.name = " ".into();
-        let err = PartnerComposition { partners: vec![p] }
-            .validate()
-            .unwrap_err();
+        let err = composition(vec![p]).validate().unwrap_err();
         assert!(err.0.starts_with("partners[1]: name"), "{err}");
+    }
+
+    #[test]
+    fn money_reads_up_to_two_decimals() {
+        assert_eq!(money("1500000").to_string(), "1500000.00");
+        assert_eq!(money("1500000.5").to_string(), "1500000.50");
+        assert_eq!(money("0.01").amount(), Decimal::new(1, 2));
+        assert_eq!(Money::ZERO.to_string(), "0.00");
+        assert_eq!(money("999999999999999.99"), Money::MAX);
+        for bad in [
+            "",
+            "-1",
+            "1,5",
+            "1.555",
+            ".5",
+            "5.",
+            "1e3",
+            "+1",
+            " 1",
+            "1000000000000000",
+        ] {
+            assert!(bad.parse::<Money>().is_err(), "{bad:?}");
+        }
+        assert!(Money::new(Decimal::new(-1, 0)).is_err());
+        assert!(Money::new(Decimal::new(1001, 3)).is_err());
+        assert_eq!(Money::new(Decimal::new(1500, 3)), Ok(money("1.5")));
+        assert_eq!(Money::new(Decimal::new(1, 0)).unwrap().to_string(), "1.00");
+    }
+
+    #[test]
+    fn partners_capital_goes_up_to_the_share_capital() {
+        let mut a = cpf("60");
+        a.paid_in_capital = Some(money("6000"));
+        let mut b = cnpj("40");
+        b.paid_in_capital = Some(money("3000"));
+        b.unpaid_capital = Some(money("1000"));
+        assert_eq!(b.capital(), Some(Decimal::new(4000, 0)));
+        assert_eq!(cpf("1").capital(), None);
+        let mut c = PartnerComposition {
+            share_capital: Some(money("10000")),
+            partners: vec![a, b],
+        };
+        assert_eq!(c.validate(), Ok(()));
+        // Abaixo do capital, como participações abaixo de 100%.
+        c.share_capital = Some(money("20000"));
+        assert_eq!(c.validate(), Ok(()));
+        c.share_capital = Some(money("9999.99"));
+        let err = c.validate().unwrap_err();
+        assert!(err.0.contains("10000.00"), "{err}");
+        assert!(err.0.contains("9999.99"), "{err}");
+        c.share_capital = None;
+        assert!(c.validate().unwrap_err().0.contains("share_capital"));
+        c.share_capital = Some(Money::ZERO);
+        assert!(c.validate().unwrap_err().0.contains("maior que zero"));
+        // Só o capital social, sem o dos Sócios.
+        let only_total = PartnerComposition {
+            share_capital: Some(money("1500000")),
+            partners: vec![cpf("100")],
+        };
+        assert_eq!(only_total.validate(), Ok(()));
+    }
+
+    #[test]
+    fn representative_of_a_partner() {
+        let rep = PartnerRepresentative {
+            cpf: "529.982.247-25".parse().unwrap(),
+            name: "Mãe".into(),
+            qualification: "14".into(),
+        };
+        let mut minor = cpf("10");
+        minor.qualification = "30".into();
+        let err = minor.validate().unwrap_err();
+        assert!(err.0.contains("representative"), "{err}");
+        minor.representative = Some(rep.clone());
+        assert_eq!(minor.validate(), Ok(()));
+        let mut own = rep.clone();
+        own.cpf = "123.456.789-09".parse().unwrap();
+        minor.representative = Some(own);
+        assert!(minor.validate().unwrap_err().0.contains("próprio"));
+        let mut bad = rep.clone();
+        bad.qualification = "1".into();
+        minor.representative = Some(bad);
+        let err = minor.validate().unwrap_err();
+        assert!(err.0.contains("representative.qualification"), "{err}");
+        let mut unnamed = rep;
+        unnamed.name = " ".into();
+        minor.representative = Some(unnamed);
+        let err = minor.validate().unwrap_err();
+        assert!(err.0.contains("representative.name"), "{err}");
+    }
+
+    #[test]
+    fn beneficial_owner_is_a_natural_person() {
+        let mut p = cpf("30");
+        p.beneficial_owner = true;
+        assert_eq!(p.validate(), Ok(()));
+        let mut company = cnpj("30");
+        company.beneficial_owner = true;
+        assert!(company.validate().unwrap_err().0.contains("CPF"));
+        let mut owner = cpf("0");
+        owner.qualification = BENEFICIAL_OWNER.into();
+        assert!(owner.validate().unwrap_err().0.contains("beneficial_owner"));
+        owner.beneficial_owner = true;
+        assert_eq!(owner.validate(), Ok(()));
     }
 
     #[test]
